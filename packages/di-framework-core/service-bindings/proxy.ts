@@ -43,7 +43,13 @@ export function createServiceBindingClient<T = any>(
           return () => `[ServiceBindingClient:${caller}->${bindingName}]`;
         }
 
-        if (prop === 'then' || prop === 'catch' || prop === 'finally') {
+        if (
+          prop === 'then' ||
+          prop === 'catch' ||
+          prop === 'finally' ||
+          prop === 'onInit' ||
+          prop === 'onDestroy'
+        ) {
           return undefined;
         }
 
@@ -52,10 +58,14 @@ export function createServiceBindingClient<T = any>(
         };
       },
       has(_target, prop) {
-        if (typeof prop === 'string' && (prop === '$bindingMeta' || prop === 'toString')) {
-          return true;
-        }
-        return true;
+        // then/catch/finally and lifecycle hooks stay absent so the client is not treated as a Promise or ILifecycleService.
+        return (
+          prop !== 'then' &&
+          prop !== 'catch' &&
+          prop !== 'finally' &&
+          prop !== 'onInit' &&
+          prop !== 'onDestroy'
+        );
       },
     },
   );

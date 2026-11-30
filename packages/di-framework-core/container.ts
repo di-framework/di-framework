@@ -177,6 +177,8 @@ function getNextCronTime(fields: CronFields, from: Date): Date {
 
 export class Container {
   private services = new Map<string | Constructor, ServiceDefinition>();
+  private multiServices = new Map<string | Constructor, ServiceDefinition[]>();
+  private createdSingletons: any[] = [];
   private resolutionStack = new Set<string | Constructor>();
   private listeners = new Map<ContainerEventName, Set<Listener<any>>>();
   private cronJobs: Array<{ stop: () => void }> = [];
@@ -200,26 +202,49 @@ export class Container {
     return this.cronMode === 'external';
   }
 
+  private assertNotRegistered(token: string | Constructor, replace?: boolean): void {
+    if (replace) return;
+    if (this.services.has(token) || (typeof token !== 'string' && this.services.has(token.name))) {
+      const label = typeof token === 'string' ? token : token.name;
+      throw new Error(`Service '${label}' is already registered in the DI container`);
+    }
+  }
+
   /**
    * Register a service class as injectable
    */
   public register<T>(
     serviceClass: Constructor<T>,
-    options: { singleton?: boolean } = { singleton: true },
+    options: { singleton?: boolean; replace?: boolean; multi?: boolean } = { singleton: true },
   ): this {
+    const singleton = options.singleton ?? true;
+    const definition: ServiceDefinition<T> = {
+      type: serviceClass,
+      singleton,
+    };
+
+    if (options.multi) {
+      const list = this.multiServices.get(serviceClass) ?? [];
+      list.push(definition);
+      this.multiServices.set(serviceClass, list);
+      this.multiServices.set(serviceClass.name, list);
+      this.emit('registered', {
+        key: serviceClass,
+        singleton,
+        kind: 'class',
+      });
+      return this;
+    }
+
+    this.assertNotRegistered(serviceClass, options.replace);
+
     const name = serviceClass.name;
-    this.services.set(name, {
-      type: serviceClass,
-      singleton: options.singleton ?? true,
-    });
-    this.services.set(serviceClass, {
-      type: serviceClass,
-      singleton: options.singleton ?? true,
-    });
+    this.services.set(name, definition);
+    this.services.set(serviceClass, definition);
 
     this.emit('registered', {
       key: serviceClass,
-      singleton: options.singleton ?? true,
+      singleton,
       kind: 'class',
     });
     return this;
@@ -233,14 +258,21 @@ export class Container {
   public registerFactory<T>(
     nameOrClass: string | Constructor<T>,
     factory: ServiceFactory<T>,
-    options: { singleton?: boolean } = { singleton: true },
+    options: { singleton?: boolean; replace?: boolean; multi?: boolean } = { singleton: true },
   ): this {
     const singleton = options.singleton ?? true;
-    if (typeof nameOrClass === 'string') {
-      this.services.set(nameOrClass, {
-        type: factory,
-        singleton,
-      });
+    const definition: ServiceDefinition<T> = {
+      type: factory,
+      singleton,
+    };
+
+    if (options.multi) {
+      const list = this.multiServices.get(nameOrClass) ?? [];
+      list.push(definition);
+      this.multiServices.set(nameOrClass, list);
+      if (typeof nameOrClass !== 'string') {
+        this.multiServices.set(nameOrClass.name, list);
+      }
       this.emit('registered', {
         key: nameOrClass,
         singleton,
@@ -249,14 +281,20 @@ export class Container {
       return this;
     }
 
-    this.services.set(nameOrClass, {
-      type: factory,
-      singleton,
-    });
-    this.services.set(nameOrClass.name, {
-      type: factory,
-      singleton,
-    });
+    this.assertNotRegistered(nameOrClass, options.replace);
+
+    if (typeof nameOrClass === 'string') {
+      this.services.set(nameOrClass, definition);
+      this.emit('registered', {
+        key: nameOrClass,
+        singleton,
+        kind: 'factory',
+      });
+      return this;
+    }
+
+    this.services.set(nameOrClass, definition);
+    this.services.set(nameOrClass.name, definition);
     this.emit('registered', {
       key: nameOrClass,
       singleton,
@@ -266,13 +304,28 @@ export class Container {
   }
 
   /** Register an already-created value, including falsy and undefined values. */
-  public registerValue<T>(token: string | Constructor<T>, value: T): this {
+  public registerValue<T>(
+    token: string | Constructor<T>,
+    value: T,
+    options: { replace?: boolean; multi?: boolean } = {},
+  ): this {
     const definition: ServiceDefinition<T> = {
       type: () => value,
       singleton: true,
       instance: value,
       hasInstance: true,
     };
+
+    if (options.multi) {
+      const list = this.multiServices.get(token) ?? [];
+      list.push(definition);
+      this.multiServices.set(token, list);
+      if (typeof token !== 'string') this.multiServices.set(token.name, list);
+      this.emit('registered', { key: token, singleton: true, kind: 'value' });
+      return this;
+    }
+
+    this.assertNotRegistered(token, options.replace);
     this.services.set(token, definition);
     if (typeof token !== 'string') this.services.set(token.name, definition);
     this.emit('registered', { key: token, singleton: true, kind: 'value' });
@@ -341,10 +394,17 @@ export class Container {
     try {
       const instance = this.instantiate<T>(definition.type);
 
+      if (typeof (instance as any)?.onInit === 'function') {
+        (instance as any).onInit();
+      }
+
       // Cache singleton
       if (definition.singleton) {
         definition.instance = instance;
         definition.hasInstance = true;
+        if (!this.createdSingletons.includes(instance)) {
+          this.createdSingletons.push(instance);
+        }
       }
 
       this.emit('resolved', {
@@ -358,6 +418,82 @@ export class Container {
     } finally {
       this.resolutionStack.delete(key);
     }
+  }
+
+  /**
+   * Resolve a service if registered, otherwise return undefined.
+   * Construction/factory errors from registered services are rethrown.
+   */
+  public resolveOptional<T>(serviceClass: Constructor<T> | string): T | undefined {
+    if (!this.has(serviceClass)) {
+      return undefined;
+    }
+    return this.resolve(serviceClass);
+  }
+
+  /**
+   * Resolve all services registered for a token (multi-bindings in registration order).
+   * Returns an empty array if no bindings are registered.
+   */
+  public resolveAll<T>(serviceClass: Constructor<T> | string): T[] {
+    const multiDefs = this.multiServices.get(serviceClass);
+    if (multiDefs && multiDefs.length > 0) {
+      const keyStr = typeof serviceClass === 'string' ? serviceClass : serviceClass.name;
+      if (this.resolutionStack.has(serviceClass)) {
+        throw new Error(
+          `Circular dependency detected while resolving ${keyStr}. Stack: ${Array.from(this.resolutionStack).join(' -> ')} -> ${keyStr}`,
+        );
+      }
+
+      this.resolutionStack.add(serviceClass);
+      try {
+        return multiDefs.map((definition) => {
+          if (definition.singleton && definition.hasInstance === true) {
+            return definition.instance as T;
+          }
+          const instance = this.instantiate<T>(definition.type);
+          if (typeof (instance as any)?.onInit === 'function') {
+            (instance as any).onInit();
+          }
+          if (definition.singleton) {
+            definition.instance = instance;
+            definition.hasInstance = true;
+            if (!this.createdSingletons.includes(instance)) {
+              this.createdSingletons.push(instance);
+            }
+          }
+          return instance;
+        });
+      } finally {
+        this.resolutionStack.delete(serviceClass);
+      }
+    }
+
+    if (this.has(serviceClass)) {
+      return [this.resolve(serviceClass)];
+    }
+
+    return [];
+  }
+
+  /**
+   * Destroy all created singleton instances in reverse creation order.
+   * Idempotent: subsequent calls are no-ops. Continues tearing down remaining
+   * singletons if an onDestroy hook throws/rejects, then rethrows the first error.
+   */
+  public async destroy(): Promise<void> {
+    let firstError: unknown;
+    while (this.createdSingletons.length > 0) {
+      const instance = this.createdSingletons.pop();
+      try {
+        if (typeof instance?.onDestroy === 'function') {
+          await instance.onDestroy();
+        }
+      } catch (error) {
+        firstError ??= error;
+      }
+    }
+    if (firstError) throw firstError;
   }
 
   /**
@@ -398,6 +534,8 @@ export class Container {
     this.stopCronJobs();
     CronRuntime.current.clear();
     this.services.clear();
+    this.multiServices.clear();
+    this.createdSingletons = [];
     this.emit('cleared', { count });
     this.listeners.clear();
   }
@@ -702,14 +840,25 @@ export class Container {
       return (type as ServiceFactory<T>)();
     }
 
-    // Get constructor parameter types from metadata
+    // Get constructor parameter types from metadata (never regex-parse constructor.toString())
     const paramTypes = getMetadata(DESIGN_PARAM_TYPES_KEY, type) || [];
-    const paramNames = this.getConstructorParamNames(type as Constructor<T>);
+    const injectMetadata = getOwnMetadata(INJECT_METADATA_KEY, type) || {};
+
+    let maxExplicitIndex = -1;
+    for (const key of Object.keys(injectMetadata)) {
+      if (key.startsWith('param_')) {
+        const idx = Number(key.slice(6));
+        if (Number.isInteger(idx) && idx > maxExplicitIndex) maxExplicitIndex = idx;
+      }
+    }
+    for (const key of Object.keys(overrides)) {
+      const idx = Number(key);
+      if (Number.isInteger(idx) && idx > maxExplicitIndex) maxExplicitIndex = idx;
+    }
 
     // Resolve dependencies
     const dependencies: any[] = [];
-    const injectMetadata = getOwnMetadata(INJECT_METADATA_KEY, type) || {};
-    const paramCount = Math.max(paramTypes.length, paramNames.length);
+    const paramCount = Math.max(paramTypes.length, type.length, maxExplicitIndex + 1);
     for (let i = 0; i < paramCount; i++) {
       if (Object.hasOwn(overrides, i)) {
         dependencies.push(overrides[i]);
@@ -717,7 +866,6 @@ export class Container {
       }
 
       const paramType = paramTypes[i];
-      const paramName = paramNames[i];
 
       // Prefer explicit @Component() decorator when present
       const paramInjectTarget = injectMetadata[`param_${i}`];
@@ -733,11 +881,13 @@ export class Container {
           dependencies.push(this.resolve(paramType.name));
         } else {
           throw new Error(
-            `Cannot resolve dependency of type ${paramType.name} for parameter '${paramName}' in ${type.name}`,
+            `Cannot resolve dependency of type ${paramType.name} for parameter #${i} in ${type.name}`,
           );
         }
       } else {
-        // No information available for this parameter; leave undefined (constructor may provide default)
+        throw new Error(
+          `Cannot resolve undeclared dependency for parameter #${i} in ${type.name}: declare explicit @Component() dependency or pass an override`,
+        );
       }
     }
 
@@ -859,26 +1009,6 @@ export class Container {
    */
   private isClass(func: Function): boolean {
     return typeof func === 'function' && func.prototype && func.prototype.constructor === func;
-  }
-
-  /**
-   * Extract parameter names from constructor
-   */
-  private getConstructorParamNames(target: Constructor): string[] {
-    const funcStr = target.toString();
-    const match = funcStr.match(/constructor\s*\(([^)]*)\)/);
-    if (!match?.[1]) return [];
-
-    const paramsStr = match[1];
-    return paramsStr
-      .split(',')
-      .map((param) => {
-        const trimmed = param.trim();
-        const withoutDefault = trimmed.split('=')[0] || '';
-        const withoutType = withoutDefault.split(':')[0] || '';
-        return withoutType.trim();
-      })
-      .filter((param) => param);
   }
 }
 
