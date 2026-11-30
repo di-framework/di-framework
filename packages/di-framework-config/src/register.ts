@@ -20,12 +20,12 @@ export function registerConfig<T>(config: T, options: RegisterConfigOptions = {}
     throw new Error('Container does not support registerFactory');
   }
 
-  container.registerFactory(token, () => config, { singleton: true });
+  container.registerFactory(token, () => config, { singleton: true, replace: true });
 
   if (flatten && config !== null && typeof config === 'object' && !Array.isArray(config)) {
     for (const [path, value] of flattenEntries(config as Record<string, unknown>)) {
       const childToken = `${token}.${path}`;
-      container.registerFactory(childToken, () => value, { singleton: true });
+      container.registerFactory(childToken, () => value, { singleton: true, replace: true });
     }
   }
 

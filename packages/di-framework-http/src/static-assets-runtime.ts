@@ -339,9 +339,7 @@ export function createStaticAssetHandler(
     // Packaged assets fallback (e.g. wasmCloud or server without source dir)
     if (assetPackage && assetPackage.assets) {
       const posixKey = normalizedPath;
-      const altKey = normalizedPath.startsWith('/')
-        ? normalizedPath.slice(1)
-        : `/${normalizedPath}`;
+      const altKey = normalizedPath.slice(1);
       const entry = assetPackage.assets[posixKey] ?? assetPackage.assets[altKey];
 
       if (!entry || entry.content === undefined) {

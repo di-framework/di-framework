@@ -66,9 +66,7 @@ describe('Container - duplicate registration', () => {
 
     it('throws on cross-method collision: registerFactory() then registerValue()', () => {
       c.registerFactory('token', () => 'from-factory');
-      expect(() => c.registerValue('token', 'from-value')).toThrow(
-        /already registered|duplicate/i,
-      );
+      expect(() => c.registerValue('token', 'from-value')).toThrow(/already registered|duplicate/i);
     });
 
     it('throws on cross-method collision: registerValue() then register()', () => {

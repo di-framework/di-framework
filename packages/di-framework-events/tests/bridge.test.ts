@@ -719,4 +719,39 @@ describe('createEventBridge - inbound middleware & route validation hooks', () =
 
     await bridge.stop();
   });
+
+  it('accepts single-function bridge and route middleware (non-array)', async () => {
+    const transport = memoryTransport();
+    const order: string[] = [];
+    const emitted: unknown[] = [];
+    useContainer().on('single.mw', (p) => emitted.push(p));
+
+    const bridge = createEventBridge({
+      transport,
+      middleware: async (ctx) => {
+        order.push('bridge');
+        await ctx.next();
+      },
+      routes: {
+        inbound: [
+          {
+            topic: 'single-mw-topic',
+            event: 'single.mw',
+            middleware: async (ctx) => {
+              order.push('route');
+              await ctx.next();
+            },
+          },
+        ],
+      },
+    });
+
+    await bridge.start();
+    await transport.publish({ id: 'single-mw-1', topic: 'single-mw-topic', payload: { ok: true } });
+    await Bun.sleep(10);
+
+    expect(order).toEqual(['bridge', 'route']);
+    expect(emitted).toEqual([{ ok: true }]);
+    await bridge.stop();
+  });
 });

@@ -463,10 +463,7 @@ class GraphBuilder {
         `${path}: @Connection needs a @SemanticType to paginate over, got '${nodeType.kind}'.`,
       );
     }
-    const node = this.objects.get(nodeType.target as Ctor);
-    if (!node) {
-      throw new SemanticSchemaError(`${path}: '${nodeType.name}' is not in the selected contexts.`);
-    }
+    const node = this.objects.get(nodeType.target as Ctor)!;
 
     const connectionName = declaration.options.connectionName ?? `${node.name}Connection`;
 

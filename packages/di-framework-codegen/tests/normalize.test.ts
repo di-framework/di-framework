@@ -175,4 +175,40 @@ describe('normalizeManifest', () => {
       normalizeManifest({ manifest: unknownOutputManifest, filePath: '/app/manifest.ts' }, config),
     ).toThrow(/unknown output schema/);
   });
+
+  it('preserves absolute schema module path and derives default policyModulePath', async () => {
+    const config = await loadConfig(
+      {
+        manifests: [],
+        outDir: './src/generated',
+        policiesDir: '/app/src/policies',
+      },
+      '/app',
+    );
+
+    const manifest: any = {
+      name: 'orders',
+      version: 'v1',
+      schemas: {
+        Order: {
+          schema: { parse: (i: any) => i, jsonSchema: {} },
+          module: '/abs/schemas/order.ts',
+        },
+      },
+      operations: {
+        getOrder: {
+          input: 'Order',
+          output: 'Order',
+          handler: { module: './h', export: 'H', method: 'm' },
+          authorization: { resource: 'order', action: 'read' },
+        },
+      },
+    };
+
+    const norm = normalizeManifest({ manifest, filePath: '/app/src/orders.codegen.ts' }, config);
+    expect(norm.schemas.Order?.modulePath).toBe('/abs/schemas/order.ts');
+    expect(norm.operations.getOrder?.authorization?.policyModulePath).toBe(
+      '/app/src/policies/order.policy.ts',
+    );
+  });
 });

@@ -1,3 +1,4 @@
+import { useContainer } from '@di-framework/core/container';
 import { SemanticRegistry, setRegistry } from '../src/registry.ts';
 
 /**
@@ -7,9 +8,12 @@ import { SemanticRegistry, setRegistry } from '../src/registry.ts';
 export function withRegistry<T>(fn: (registry: SemanticRegistry) => T): T {
   const fresh = new SemanticRegistry();
   const previous = setRegistry(fresh);
+  const c = useContainer() as any;
+  const previousServices = new Map(c.services);
   try {
     return fn(fresh);
   } finally {
+    c.services = previousServices;
     setRegistry(previous);
   }
 }

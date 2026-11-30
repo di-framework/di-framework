@@ -202,4 +202,69 @@ describe('Surface Emitters', () => {
     expect(emitRpcSurface(emptyManifest)).toBeNull();
     expect(emitToolsSurface(emptyManifest)).toBeNull();
   });
+
+  it('emitHttpSurface handles httpPrefix with no ops and 204 responses', () => {
+    const prefixOnly: NormalizedManifest = {
+      name: 'empty',
+      version: 'v1',
+      manifestFilePath: '/app/empty.ts',
+      outputDir: '/app/out',
+      managedByDi: true,
+      httpPrefix: '/api',
+      schemas: {},
+      operations: {},
+    };
+    const prefixCode = emitHttpSurface(prefixOnly);
+    expect(prefixCode).toContain("import { Controller } from '@di-framework/http';");
+
+    const deleteManifest: NormalizedManifest = {
+      ...sampleNormManifest,
+      operations: {
+        deleteOrder: {
+          name: 'deleteOrder',
+          inputSchemaName: 'CreateOrder',
+          outputSchemaName: 'Order',
+          handler: {
+            modulePath: '/app/h.ts',
+            relativeModulePathFromGen: '../h',
+            exportName: 'OrderHandlers',
+            methodName: 'deleteOrder',
+          },
+          http: {
+            method: 'DELETE',
+            path: '/orders/:id',
+            successStatus: 204,
+          },
+        },
+      },
+    };
+    const deleteCode = emitHttpSurface(deleteManifest);
+    expect(deleteCode).toContain("'204':");
+    expect(deleteCode).not.toContain('Order.jsonSchema');
+  });
+
+  it('emitEventsSurface omits validator import when there are only outbound events', () => {
+    const outboundOnly: NormalizedManifest = {
+      ...sampleNormManifest,
+      operations: {
+        notifyOrder: {
+          name: 'notifyOrder',
+          inputSchemaName: 'CreateOrder',
+          outputSchemaName: 'Order',
+          handler: {
+            modulePath: '/app/h.ts',
+            relativeModulePathFromGen: '../h',
+            exportName: 'OrderHandlers',
+            methodName: 'notifyOrder',
+          },
+          events: {
+            outbound: { topic: 'orders.out', event: 'order.notified' },
+          },
+        },
+      },
+    };
+    const code = emitEventsSurface(outboundOnly);
+    expect(code).toContain('@Outbound');
+    expect(code).not.toContain("from './contracts'");
+  });
 });

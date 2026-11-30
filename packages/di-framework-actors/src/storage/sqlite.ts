@@ -882,20 +882,14 @@ export class SqliteActorStorage implements ActorStorage {
         deletedFiles.push(full);
         fs.rmSync(full, { recursive: true, force: true });
       }
-      return deletedFiles;
-    }
-
-    if (namespace && !actorName) {
+    } else if (namespace && !actorName) {
       const safeNs = trimUnderscores(namespace.replace(/[^a-zA-Z0-9_-]/g, '_')) || 'default';
       const targetDir = path.join(resolvedBase, safeNs);
       if (fs.existsSync(targetDir)) {
         deletedFiles.push(targetDir);
         fs.rmSync(targetDir, { recursive: true, force: true });
       }
-      return deletedFiles;
-    }
-
-    if (actorName && !actorKey) {
+    } else if (actorName && !actorKey) {
       const safeName = trimUnderscores(actorName.replace(/[^a-zA-Z0-9_-]/g, '_')) || 'actor';
       // Find matching directories across namespaces
       const namespaces = namespace ? [namespace] : fs.readdirSync(resolvedBase);
@@ -908,10 +902,7 @@ export class SqliteActorStorage implements ActorStorage {
           fs.rmSync(targetDir, { recursive: true, force: true });
         }
       }
-      return deletedFiles;
-    }
-
-    if (actorName && actorKey) {
+    } else if (actorName && actorKey) {
       const dbPath = actorIdentityToPath(
         { namespace, actorName, actorKey },
         { baseDir: this.baseDir },
@@ -925,7 +916,6 @@ export class SqliteActorStorage implements ActorStorage {
           } catch {}
         }
       }
-      return deletedFiles;
     }
 
     return deletedFiles;

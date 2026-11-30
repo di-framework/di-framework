@@ -532,11 +532,11 @@ function queryCost(document: DocumentNode): { depth: number; complexity: number 
         if (active.has(selection.name.value)) continue;
         const next = new Set(active).add(selection.name.value);
         const fragment = fragments.get(selection.name.value);
-        const nested = fragment
-          ? walk(fragment.selectionSet, next, level)
-          : { depth: level, complexity: 0 };
-        depth = Math.max(depth, nested.depth);
-        complexity += nested.complexity;
+        if (fragment) {
+          const nested = walk(fragment.selectionSet, next, level);
+          depth = Math.max(depth, nested.depth);
+          complexity += nested.complexity;
+        }
         continue;
       }
       if (selection.kind === Kind.INLINE_FRAGMENT) {
@@ -851,11 +851,7 @@ export function createGraphQLSSEHandler(
           if (closed) return;
           closed = true;
           stopHeartbeat();
-          try {
-            controller.close();
-          } catch {
-            // Already closed by cancel() or a prior close.
-          }
+          controller.close();
         };
         if (options.heartbeatMs && options.heartbeatMs > 0) {
           heartbeat = setInterval(
