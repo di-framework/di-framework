@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, mock } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import ts from 'typescript';
 import { findTopmostTsconfig, parseArgs } from '../cmd/mx/typecheck';
 import type { CliIo } from '../command';
 import { CommandFailure } from '../command';
@@ -440,6 +441,60 @@ describe('typecheck command', () => {
       expect(stderr).not.toContain('preload not found');
       expect(stderr).toContain('Fatal error while running typecheck');
       expect(code).toBe(2);
+    });
+
+    it('formats and writes non-error diagnostics (warnings/messages) without failing', async () => {
+      const { typecheck } = await import('../cmd/mx/typecheck');
+      const dir = mkdtempSync(join(tmpdir(), 'typecheck-warn-'));
+      temps.push(dir);
+      await Bun.write(
+        join(dir, 'tsconfig.json'),
+        `${JSON.stringify({
+          compilerOptions: { strict: true, noEmit: true, module: 'esnext', target: 'esnext' },
+          files: ['ok.ts'],
+        })}\n`,
+      );
+      await Bun.write(join(dir, 'ok.ts'), 'export const ok = 1;\n');
+
+      const warningDiag: ts.Diagnostic = {
+        file: undefined,
+        start: undefined,
+        length: undefined,
+        messageText: 'Synthetic warning diagnostic',
+        category: ts.DiagnosticCategory.Warning,
+        code: 9999,
+      };
+      const origCreate = ts.createLanguageService.bind(ts);
+      let injectWarning = true;
+      const wrappedTs = {
+        ...ts,
+        createLanguageService: (host: ts.LanguageServiceHost, registry?: ts.DocumentRegistry) => {
+          const svc = origCreate(host, registry);
+          if (!injectWarning) return svc;
+          return {
+            ...svc,
+            getCompilerOptionsDiagnostics: () => [warningDiag],
+            getSyntacticDiagnostics: () => [],
+            getSemanticDiagnostics: () => [],
+          };
+        },
+      };
+      mock.module('typescript', () => ({ ...wrappedTs, default: wrappedTs }));
+
+      const stderrChunks: string[] = [];
+      try {
+        await typecheck(['node', 'typecheck.ts', join(dir, 'tsconfig.json'), '--pretty=0'], {
+          stdout: { write: () => {} },
+          stderr: {
+            write: (s) => {
+              stderrChunks.push(s);
+            },
+          },
+        });
+      } finally {
+        injectWarning = false;
+      }
+      expect(stderrChunks.join('')).toContain('Synthetic warning diagnostic');
     });
   });
 });

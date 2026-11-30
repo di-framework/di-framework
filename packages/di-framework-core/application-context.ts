@@ -120,6 +120,11 @@ export class ApplicationContext {
         firstError ??= error;
       }
     }
+    try {
+      await this.container.destroy();
+    } catch (error) {
+      firstError ??= error;
+    }
     if (firstError && this.state !== 'starting') throw firstError;
   }
 

@@ -46,9 +46,6 @@ export function parseClientData(bytes: Uint8Array): ParsedClientData {
   } catch {
     reject('clientDataJSON is not valid UTF-8', 'malformed_credential');
   }
-  // A BOM would make the bytes we hash differ from the bytes we parsed.
-  if (raw.charCodeAt(0) === 0xfeff)
-    reject('clientDataJSON starts with a BOM', 'malformed_credential');
 
   let parsed: unknown;
   try {

@@ -94,4 +94,43 @@ describe('HttpRouter Builder & @HttpRouter Decorator', () => {
       expect(resolvedRouter).toBeDefined();
     }
   });
+
+  it('mounts static assets with prefix via builder and @HttpRouter({ static })', async () => {
+    const pkg = {
+      version: 1 as const,
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      assets: {
+        '/hello.txt': {
+          path: '/hello.txt',
+          contentType: 'text/plain',
+          size: 5,
+          hash: 'abc',
+          etag: '"abc"',
+          content: 'hello',
+          encoding: 'utf-8' as const,
+        },
+      },
+    };
+
+    const prefixed = HttpRouter.builder()
+      .prefix('/v1')
+      .static('assets', { directory: '', package: pkg })
+      .build();
+    const res1 = await prefixed.router.fetch(new Request('http://localhost/v1/assets/hello.txt'));
+    expect(res1.status).toBe(200);
+    expect(await res1.text()).toBe('hello');
+
+    @HttpRouter({
+      prefix: '/site',
+      static: { prefix: '/static', directory: '', package: pkg },
+    })
+    class StaticSiteRouter {}
+
+    const siteRouter = HttpRouter.getRouter(StaticSiteRouter);
+    const res2 = await siteRouter!.router.fetch(
+      new Request('http://localhost/site/static/hello.txt'),
+    );
+    expect(res2.status).toBe(200);
+    expect(await res2.text()).toBe('hello');
+  });
 });

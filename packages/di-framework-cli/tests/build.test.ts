@@ -283,6 +283,25 @@ describe('build command', () => {
       expect(output.stderr).toEqual([]);
     });
 
+    it('runMxBuild builds packages and returns summary data with and without --sync-versions', async () => {
+      const root = await makeFakeWorkspace();
+      temps.push(root);
+      process.chdir(root);
+
+      const { runMxBuild } = await import('../cmd/mx/build');
+      const plain = await runMxBuild([], captureIo().io);
+      expect(plain).toEqual({
+        data: { packages: [...PACKAGES], syncVersions: false },
+        text: `Built ${PACKAGES.length} packages.`,
+      });
+
+      const synced = await runMxBuild(['--sync-versions'], captureIo().io);
+      expect(synced).toEqual({
+        data: { packages: [...PACKAGES], syncVersions: true },
+        text: `Built ${PACKAGES.length} packages with synchronized versions.`,
+      });
+    }, 30_000);
+
     it('runBuildMain uses an injected exit-code setter', async () => {
       const { runBuildMain } = await import('../cmd/mx/build');
       let code: number | undefined;

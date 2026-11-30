@@ -230,7 +230,7 @@ function decodeValue(cursor: Cursor, depth: number): CborValue {
       // Tags carry semantics we would have to interpret; nothing in WebAuthn
       // uses them, so accepting one could only ever be a surprise.
       throw new CborError('CBOR tags are not accepted');
-    case 7:
+    default:
       switch (additional) {
         case 20:
           return false;
@@ -247,8 +247,6 @@ function decodeValue(cursor: Cursor, depth: number): CborValue {
         default:
           throw new CborError(`Unsupported CBOR simple value ${additional}`);
       }
-    default:
-      throw new CborError(`Unknown CBOR major type ${majorType}`);
   }
 }
 

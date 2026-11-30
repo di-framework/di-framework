@@ -502,4 +502,43 @@ describe('kafkaTransport + createEventBridge pipeline', () => {
 
     await bridge.stop();
   });
+
+  it('decodes string message.value in eachMessage', async () => {
+    const { mock: kafkajs, runConfigs } = makeMock();
+    const received: unknown[] = [];
+    const transport = kafkaTransport({
+      client: { clientId: 'test', brokers: ['b:9092'] },
+      groupId: 'g-str',
+      kafkajs,
+    });
+    await transport.subscribe('str-topic', async (msg, ack) => {
+      received.push(msg.payload);
+      await ack.ack();
+    });
+    await transport.start?.();
+    const eachMessage = runConfigs[0]?.eachMessage;
+    await eachMessage?.({
+      topic: 'str-topic',
+      partition: 0,
+      message: {
+        key: null,
+        value: JSON.stringify({ text: 'hello' }) as unknown as Buffer,
+        timestamp: '1000',
+      },
+    });
+    expect(received).toEqual([{ text: 'hello' }]);
+    await transport.stop?.();
+  });
+
+  it('dynamically imports kafkajs when options.kafkajs is omitted', async () => {
+    const { mock: bunMock } = await import('bun:test');
+    const { mock: kafkajs } = makeMock();
+    bunMock.module('kafkajs', () => kafkajs);
+    const transport = kafkaTransport({
+      client: { clientId: 'dyn', brokers: ['b:9092'] },
+    });
+    await transport.start?.();
+    await transport.publish({ id: 'dyn-1', topic: 'dyn-topic', payload: { ok: true } });
+    await transport.stop?.();
+  });
 });
