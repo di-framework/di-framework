@@ -617,7 +617,11 @@ export function buildSemanticSchema(options: SemanticSchemaOptions = {}): Semant
     async execute(request) {
       const { document, errors } = prepare(request);
       if (errors.length > 0)
-        return { errors: errors.map(options.errorFormatter ?? ((error) => error)) };
+        return {
+          errors: errors.map((error) =>
+            options.errorFormatter ? options.errorFormatter(error) : error,
+          ),
+        };
       return formatResult(
         await execute({
           schema,
@@ -633,7 +637,11 @@ export function buildSemanticSchema(options: SemanticSchemaOptions = {}): Semant
     async subscribe(request) {
       const { document, errors } = prepare(request);
       if (errors.length > 0)
-        return { errors: errors.map(options.errorFormatter ?? ((error) => error)) };
+        return {
+          errors: errors.map((error) =>
+            options.errorFormatter ? options.errorFormatter(error) : error,
+          ),
+        };
       const result = (await subscribe({
         schema,
         document,
@@ -672,7 +680,7 @@ export function buildSemanticSubgraphs(
   const registry = options.registry ?? getRegistry();
   const contexts = options.contexts ?? registry.getContexts();
   const subgraphs: Record<string, SemanticSchema> = {};
-  for (const context of [...contexts].sort()) {
+  for (const context of [...contexts].sort((a, b) => a.localeCompare(b))) {
     subgraphs[context] = buildSemanticSchema({ ...options, contexts: [context] });
   }
   return subgraphs;

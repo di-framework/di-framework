@@ -215,7 +215,7 @@ export class Container {
    */
   public register<T>(
     serviceClass: Constructor<T>,
-    options: { singleton?: boolean; replace?: boolean; multi?: boolean } = { singleton: true },
+    options: { singleton?: boolean; replace?: boolean; multi?: boolean } = {},
   ): this {
     const singleton = options.singleton ?? true;
     const definition: ServiceDefinition<T> = {
@@ -258,7 +258,7 @@ export class Container {
   public registerFactory<T>(
     nameOrClass: string | Constructor<T>,
     factory: ServiceFactory<T>,
-    options: { singleton?: boolean; replace?: boolean; multi?: boolean } = { singleton: true },
+    options: { singleton?: boolean; replace?: boolean; multi?: boolean } = {},
   ): this {
     const singleton = options.singleton ?? true;
     const definition: ServiceDefinition<T> = {
@@ -336,7 +336,7 @@ export class Container {
    * Get or create a service instance
    */
   public resolve<T>(serviceClass: Constructor<T> | string): T {
-    const key = typeof serviceClass === 'string' ? serviceClass : serviceClass;
+    const key = serviceClass;
     const keyStr = typeof serviceClass === 'string' ? serviceClass : serviceClass.name;
 
     // Check for circular dependencies
