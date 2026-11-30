@@ -8,6 +8,7 @@
  * return `{ tag: 'ok' | 'err', val }` records, others throw an error object
  * carrying the variant as `payload`. Both shapes are normalized here.
  */
+import { isWasmResult, type WasmMaybeResult, type WasmResult, wasmBlobBytes } from '../wasm-values';
 import { registerSqliteOpener } from './open';
 import { createSqlDatabase, type SqlDatabase, type SqlDriver, type SqlRow } from './sql-database';
 
@@ -75,10 +76,7 @@ export type WasmSqlValue =
 
 export type WasmSqlRow = Array<[string, WasmSqlValue]>;
 
-export type WasmResult<T> = { tag: 'ok'; val: T } | { tag: 'err'; val: unknown };
-
-/** Either a bare value (bindings that throw on `err`) or a result record. */
-export type WasmMaybeResult<T> = T | WasmResult<T> | Promise<T | WasmResult<T>>;
+export type { WasmMaybeResult, WasmResult } from '../wasm-values';
 
 /** Guest-side view of the `connection` resource. */
 export interface WasmSqliteConnection {
@@ -168,15 +166,9 @@ export function normalizeWasmSqliteError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-function isResultRecord<T>(value: unknown): value is WasmResult<T> {
-  if (typeof value !== 'object' || value === null) return false;
-  const tag = (value as { tag?: unknown }).tag;
-  return (tag === 'ok' || tag === 'err') && 'val' in (value as object);
-}
-
 /** Unwraps `{ tag: 'ok' | 'err' }` records; passes bare values through. */
 export function unwrapWasmResult<T>(value: T | WasmResult<T>): T {
-  if (isResultRecord<T>(value)) {
+  if (isWasmResult<T>(value)) {
     if (value.tag === 'err') throw normalizeWasmSqliteError(value.val);
     return value.val;
   }
@@ -185,19 +177,33 @@ export function unwrapWasmResult<T>(value: T | WasmResult<T>): T {
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
+const INT64_MAX = 2n ** 63n - 1n;
+const INT64_MIN = -(2n ** 63n);
+
+/**
+ * A safe bigint is sent as a Number, which every componentize-qjs runtime
+ * lowers to `s64`. A larger one stays a BigInt: 0.4.4-di.5 and jco lower it
+ * exactly, while di.4 and older trap on it. Outside the s64 range the runtime
+ * would wrap it modulo 2^64, so it is refused here.
+ */
+function bigintToWasm(value: bigint): WasmSqlValue {
+  if (value >= MIN_SAFE && value <= MAX_SAFE) {
+    return { tag: 'integer', val: Number(value) };
+  }
+  if (value >= INT64_MIN && value <= INT64_MAX) {
+    return { tag: 'integer', val: value };
+  }
+  throw new TypeError(
+    `Cannot bind bigint ${value} as a SQLite parameter; value is outside the signed 64-bit range`,
+  );
+}
 
 /** Converts a bound JavaScript parameter into a `sql-value` variant. */
 export function toWasmSqlValue(value: unknown): WasmSqlValue {
   if (value === null || value === undefined) return { tag: 'null' };
   switch (typeof value) {
     case 'bigint':
-      // componentize-qjs lowers WIT s64 from JS numbers (f64), not BigInt.
-      if (value >= MIN_SAFE && value <= MAX_SAFE) {
-        return { tag: 'integer', val: Number(value) };
-      }
-      throw new TypeError(
-        `Cannot bind bigint ${value} as a SQLite parameter; value exceeds Number.MAX_SAFE_INTEGER`,
-      );
+      return bigintToWasm(value);
     case 'number':
       if (Number.isSafeInteger(value)) {
         return { tag: 'integer', val: value };
@@ -207,23 +213,14 @@ export function toWasmSqlValue(value: unknown): WasmSqlValue {
       return { tag: 'integer', val: value ? 1 : 0 };
     case 'string':
       return { tag: 'text', val: value };
-    case 'object':
-      if (value instanceof Uint8Array) {
-        return { tag: 'blob', val: value };
-      }
-      if (value instanceof ArrayBuffer) {
-        return { tag: 'blob', val: new Uint8Array(value) };
-      }
-      if (ArrayBuffer.isView(value)) {
-        return {
-          tag: 'blob',
-          val: new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
-        };
-      }
+    case 'object': {
+      const bytes = wasmBlobBytes(value);
+      if (bytes) return { tag: 'blob', val: bytes };
       if (value instanceof Date) {
         return { tag: 'text', val: value.toISOString() };
       }
       break;
+    }
   }
   const label =
     typeof value === 'object' ? ((value as object).constructor?.name ?? 'object') : typeof value;
@@ -232,7 +229,12 @@ export function toWasmSqlValue(value: unknown): WasmSqlValue {
   );
 }
 
-/** Converts a `sql-value` variant into the JavaScript value native drivers return. */
+/**
+ * Converts a `sql-value` variant into the JavaScript value native drivers
+ * return. An `integer` arrives as a `Number` from componentize-qjs 0.4.4-di.4
+ * and older, and as a `BigInt` from di.5 and jco. A safe BigInt becomes a
+ * Number; a larger one stays a BigInt so it is not rounded.
+ */
 export function fromWasmSqlValue(value: WasmSqlValue): unknown {
   switch (value.tag) {
     case 'null':

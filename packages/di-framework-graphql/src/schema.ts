@@ -38,6 +38,7 @@ import {
   subscribe,
   validate,
 } from 'graphql';
+import { compareCodeUnits } from 'shared/compare';
 import type { AuthorizationOptions } from './authorization.ts';
 import { SemanticSchemaError } from './errors.ts';
 import { getRegistry } from './registry.ts';
@@ -604,8 +605,12 @@ export function buildSemanticSchema(options: SemanticSchemaOptions = {}): Semant
   };
 
   const formatResult = (result: ExecutionResult): ExecutionResult => {
-    if (!options.errorFormatter || !result.errors) return result;
-    return { ...result, errors: result.errors.map(options.errorFormatter) };
+    const formatError = options.errorFormatter;
+    if (!formatError || !result.errors) return result;
+    return {
+      ...result,
+      errors: result.errors.map((error) => formatError(error)),
+    };
   };
 
   return {
@@ -680,7 +685,7 @@ export function buildSemanticSubgraphs(
   const registry = options.registry ?? getRegistry();
   const contexts = options.contexts ?? registry.getContexts();
   const subgraphs: Record<string, SemanticSchema> = {};
-  for (const context of [...contexts].sort((a, b) => a.localeCompare(b))) {
+  for (const context of [...contexts].sort(compareCodeUnits)) {
     subgraphs[context] = buildSemanticSchema({ ...options, contexts: [context] });
   }
   return subgraphs;
