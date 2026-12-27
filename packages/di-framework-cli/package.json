@@ -36,10 +36,10 @@
   "dependencies": {
     "@di-framework/cli-extension": "^6",
     "@di-framework/codegen": "^6",
-    "bun": "^1.4.2"
+    "bun": "^1.5.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
+    "@types/bun": "^1.5.0",
     "@di-framework/queues": "workspace:*"
   },
   "engines": {
