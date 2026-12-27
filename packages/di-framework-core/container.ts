@@ -175,6 +175,9 @@ function getNextCronTime(fields: CronFields, from: Date): Date {
   throw new Error(`No matching cron time found for expression within 2 years`);
 }
 
+/** What `register*()` does when the token is already registered. See `Container.setDuplicateRegistrationPolicy`. */
+export type DuplicateRegistrationPolicy = 'replace' | 'error';
+
 export class Container {
   private services = new Map<string | Constructor, ServiceDefinition>();
   private multiServices = new Map<string | Constructor, ServiceDefinition[]>();
@@ -183,6 +186,7 @@ export class Container {
   private listeners = new Map<ContainerEventName, Set<Listener<any>>>();
   private cronJobs: Array<{ stop: () => void }> = [];
   private cronMode: CronMode = process.env.DI_CRON_MODE === 'external' ? 'external' : 'in-process';
+  private duplicateRegistrationPolicy: DuplicateRegistrationPolicy = 'replace';
 
   /**
    * Set cron execution mode ('in-process' or 'external').
@@ -202,11 +206,31 @@ export class Container {
     return this.cronMode === 'external';
   }
 
+  /**
+   * Choose what happens when a token that is already registered is registered again
+   * without `{ replace: true }`.
+   *
+   * - `'replace'` (default): the later registration wins and any cached singleton is
+   *   dropped. This is the behaviour of every 6.x release, which decorators that
+   *   register at import time and re-runnable `register*()` helpers rely on.
+   * - `'error'`: throw, so an accidental overwrite cannot go unnoticed.
+   */
+  public setDuplicateRegistrationPolicy(policy: DuplicateRegistrationPolicy): this {
+    this.duplicateRegistrationPolicy = policy;
+    return this;
+  }
+
+  public getDuplicateRegistrationPolicy(): DuplicateRegistrationPolicy {
+    return this.duplicateRegistrationPolicy;
+  }
+
   private assertNotRegistered(token: string | Constructor, replace?: boolean): void {
-    if (replace) return;
+    if (replace || this.duplicateRegistrationPolicy === 'replace') return;
     if (this.services.has(token) || (typeof token !== 'string' && this.services.has(token.name))) {
       const label = typeof token === 'string' ? token : token.name;
-      throw new Error(`Service '${label}' is already registered in the DI container`);
+      throw new Error(
+        `Service '${label}' is already registered in the DI container; pass { replace: true } to replace it`,
+      );
     }
   }
 

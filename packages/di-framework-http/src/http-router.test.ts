@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { useContainer } from '@di-framework/core/container';
 import { HttpRouter, json, registry, TypedRouter } from '../index.ts';
 
@@ -92,6 +92,34 @@ describe('HttpRouter Builder & @HttpRouter Decorator', () => {
     if (container && typeof container.resolve === 'function') {
       const resolvedRouter = container.resolve('HTTP_ROUTER');
       expect(resolvedRouter).toBeDefined();
+    }
+  });
+
+  it('rebinds HTTP_ROUTER and the router class to the latest built router', () => {
+    @HttpRouter({ prefix: '/first' })
+    class FirstRouter {}
+    @HttpRouter({ prefix: '/second' })
+    class SecondRouter {}
+
+    const container = useContainer();
+    const second = HttpRouter.getRouter(SecondRouter);
+    expect(container.resolve<unknown>('HTTP_ROUTER')).toBe(second);
+    expect(container.resolve<unknown>(SecondRouter)).toBe(second);
+    expect(container.resolve<unknown>(FirstRouter)).toBe(HttpRouter.getRouter(FirstRouter));
+  });
+
+  it('still attaches the router when the container rejects the registration', () => {
+    const registerFactory = spyOn(useContainer(), 'registerFactory').mockImplementation(() => {
+      throw new Error('container unavailable');
+    });
+    try {
+      @HttpRouter({ prefix: '/detached' })
+      class DetachedRouter {}
+
+      expect(HttpRouter.getRouter(DetachedRouter)?.prefixPath).toBe('/detached');
+      expect(registerFactory).toHaveBeenCalled();
+    } finally {
+      registerFactory.mockRestore();
     }
   });
 

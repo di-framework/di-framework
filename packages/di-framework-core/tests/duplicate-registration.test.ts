@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { Container } from '../container';
+import { Container as Injectable } from '../decorators';
 
 class ServiceA {
   readonly id = 'A';
@@ -16,7 +17,59 @@ describe('Container - duplicate registration', () => {
     c = new Container();
   });
 
-  describe('throws on duplicate registration without { replace: true }', () => {
+  describe("default 'replace' policy keeps the 6.x last-registration-wins behaviour", () => {
+    it("defaults to 'replace'", () => {
+      expect(c.getDuplicateRegistrationPolicy()).toBe('replace');
+    });
+
+    it('lets a decorated class be registered again explicitly and drops the cached singleton', () => {
+      @Injectable({ container: c })
+      class Decorated {}
+      const first = c.resolve(Decorated);
+
+      expect(() => c.register(Decorated)).not.toThrow();
+      const second = c.resolve(Decorated);
+      expect(second).toBeInstanceOf(Decorated);
+      expect(second).not.toBe(first);
+    });
+
+    it('lets a re-runnable helper rebind a string token', () => {
+      c.registerFactory('chatModel', () => 'first');
+      c.registerFactory('chatModel', () => 'second');
+      expect(c.resolve<string>('chatModel')).toBe('second');
+
+      c.registerValue('chatModel', 'third');
+      expect(c.resolve<string>('chatModel')).toBe('third');
+    });
+
+    it('keeps two distinct classes that share a name resolvable by class', () => {
+      const declare = () => {
+        @Injectable({ container: c })
+        class Shared {}
+        return Shared;
+      };
+      const One = declare();
+      const Two = declare();
+
+      expect(One).not.toBe(Two);
+      expect(c.resolve(One)).toBeInstanceOf(One);
+      expect(c.resolve(Two)).toBeInstanceOf(Two);
+    });
+  });
+
+  describe("throws on duplicate registration under the 'error' policy without { replace: true }", () => {
+    beforeEach(() => {
+      expect(c.setDuplicateRegistrationPolicy('error')).toBe(c);
+      expect(c.getDuplicateRegistrationPolicy()).toBe('error');
+    });
+
+    it('names the token and the way out in the error', () => {
+      c.register(ServiceA);
+      expect(() => c.register(ServiceA)).toThrow(
+        "Service 'ServiceA' is already registered in the DI container; pass { replace: true } to replace it",
+      );
+    });
+
     it('throws when registering the same class twice via register()', () => {
       c.register(ServiceA);
       expect(() => c.register(ServiceA)).toThrow(/already registered|duplicate/i);
@@ -75,7 +128,11 @@ describe('Container - duplicate registration', () => {
     });
   });
 
-  describe('explicit replacement with { replace: true }', () => {
+  describe("explicit replacement with { replace: true } under the 'error' policy", () => {
+    beforeEach(() => {
+      c.setDuplicateRegistrationPolicy('error');
+    });
+
     it('allows replacing a class registration with register(..., { replace: true })', () => {
       c.register(ServiceA, { singleton: true });
       c.register(ServiceA, { singleton: false, replace: true });
