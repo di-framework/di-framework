@@ -37,6 +37,35 @@ const RAW_TS_ALLOWED_PACKAGES = new Set([
   '@di-framework/cli-extension',
 ]);
 
+/** Every published tarball must carry the dual-licence texts (#551). */
+export const LICENSE_FILES = ['LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE'] as const;
+
+/**
+ * Licence problems for one package: a text missing from the packed tarball, or
+ * a per-package copy that is absent or no longer byte-identical to the
+ * workspace root copy it was taken from.
+ */
+export function findLicenseIssues(
+  pkgDirPath: string,
+  workspaceRoot: string,
+  packedFiles: Iterable<string>,
+): string[] {
+  const packed = new Set(packedFiles);
+  const issues: string[] = [];
+  for (const name of LICENSE_FILES) {
+    if (!packed.has(name)) {
+      issues.push(`License file "${name}" is missing from packed tarball`);
+    }
+    const copyPath = path.join(pkgDirPath, name);
+    if (!fs.existsSync(copyPath)) {
+      issues.push(`License file "${name}" is missing from the package directory`);
+    } else if (!fs.readFileSync(copyPath).equals(fs.readFileSync(path.join(workspaceRoot, name)))) {
+      issues.push(`License file "${name}" differs from the workspace root copy`);
+    }
+  }
+  return issues;
+}
+
 function extractPathsFromExports(exportsObj: unknown): string[] {
   const paths: string[] = [];
   if (!exportsObj) return paths;
@@ -346,7 +375,13 @@ export function checkPackageTarballs(): boolean {
         }
       }
 
-      // b) Verify no test files, tests/, examples/, or forbidden raw .ts files
+      // b) Verify the licence texts ship and match the workspace root copies
+      for (const issue of findLicenseIssues(pkgDirPath, cwd, packedFiles)) {
+        console.error(`  ❌ [${pkgName}] ${issue}`);
+        totalErrors++;
+      }
+
+      // c) Verify no test files, tests/, examples/, or forbidden raw .ts files
       const isRawTsAllowed = RAW_TS_ALLOWED_PACKAGES.has(pkgName);
 
       for (const file of packedFiles) {
