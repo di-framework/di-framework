@@ -46,7 +46,7 @@ function extractPathsFromExports(exportsObj: unknown): string[] {
     return paths;
   }
 
-  if (typeof exportsObj === 'object' && exportsObj !== null) {
+  if (typeof exportsObj === 'object') {
     for (const val of Object.values(exportsObj)) {
       if (typeof val === 'string') {
         paths.push(val);
