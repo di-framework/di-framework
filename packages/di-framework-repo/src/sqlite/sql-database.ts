@@ -35,8 +35,11 @@ export interface SqlDatabase {
    * handle joins only from `fn`'s own async context; from anywhere else it
    * waits for the lock, which deadlocks if `fn` awaits it.
    *
-   * Joining ends with the transaction: a continuation that runs afterwards (a
-   * timer scheduled inside it, a retained callback view) waits for the lock.
+   * Joining ends when `fn` settles, before `COMMIT` or `ROLLBACK` is issued: a
+   * statement issued after that (by an unawaited task, a timer scheduled inside
+   * `fn`, a retained callback view) waits for the lock and runs after the
+   * transaction, outside it. Await everything that belongs to the transaction
+   * before `fn` returns.
    */
   transaction<T>(fn: (db: SqlDatabase) => Promise<T>): Promise<T>;
   close?(): Promise<void> | void;
@@ -89,7 +92,7 @@ function normalizeChanges(result: { changes?: number | bigint } | undefined | nu
   return { changes: undefined };
 }
 
-/** A transaction opened by `createSqlDatabase`; its lease is cleared when it ends. */
+/** A transaction opened by `createSqlDatabase`; its lease is cleared before COMMIT/ROLLBACK. */
 interface OpenTransaction {
   readonly lease: SqlLease;
   readonly view: SqlDatabase;
@@ -125,9 +128,10 @@ export function createSqlDatabase(
   });
 
   // The callback view joins its transaction from any async context while it is
-  // open, and takes the lock like the outer handle once it has ended.
-  const openTransaction = (): OpenTransaction => {
-    const lease: SqlLease = { active: true };
+  // open, and takes the lock like the outer handle once it has ended. `lease`
+  // is the lock holder's lease, so the view and the callback's async context
+  // stop joining together.
+  const openTransaction = (lease: SqlLease): OpenTransaction => {
     const view = {
       ...statementsVia(leaseGuard(lease, locked)),
       transaction: (fn) => (lease.active ? fn(view) : database.transaction(fn)),
@@ -140,22 +144,23 @@ export function createSqlDatabase(
     transaction: async <T>(fn: (db: SqlDatabase) => Promise<T>): Promise<T> => {
       const current = activeTransaction.getStore();
       if (current?.lease.active) return fn(current.view);
-      return locked(async () => {
-        const tx = openTransaction();
+      return locked(async (lease) => {
+        const tx = openTransaction(lease);
+        await calls.exec(begin);
         try {
-          await calls.exec(begin);
+          const result = await activeTransaction.run(tx, () => fn(tx.view));
+          // The transaction ends when COMMIT is issued, not when it returns: a
+          // statement that arrives while COMMIT or ROLLBACK is in flight waits
+          // for the lock and runs after the transaction, in lock order.
+          lease.active = false;
+          await calls.exec('COMMIT');
+          return result;
+        } catch (error) {
+          lease.active = false;
           try {
-            const result = await activeTransaction.run(tx, () => fn(tx.view));
-            await calls.exec('COMMIT');
-            return result;
-          } catch (error) {
-            try {
-              await calls.exec('ROLLBACK');
-            } catch {}
-            throw error;
-          }
-        } finally {
-          tx.lease.active = false;
+            await calls.exec('ROLLBACK');
+          } catch {}
+          throw error;
         }
       });
     },
