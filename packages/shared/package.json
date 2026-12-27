@@ -1,6 +1,6 @@
 {
   "name": "shared",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "private": true,
   "description": "Internal utilities shared by di-framework packages. Not published.",
   "type": "module",
