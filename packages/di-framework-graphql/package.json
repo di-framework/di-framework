@@ -55,7 +55,7 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "graphql": "^17.0.2",
+    "graphql": "^17.1.0",
     "typescript": "^5"
   },
   "peerDependencies": {
