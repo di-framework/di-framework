@@ -143,8 +143,7 @@ export function refreshService(options: RefreshServiceOptions): RefreshService {
         case 'rotated':
           break;
         case 'reused':
-          await burnFamily(result.record);
-          break;
+          return await burnFamily(result.record);
         case 'expired':
           throw new AuthError(`Refresh token expired at ${result.record.expiresAt}`, {
             code: 'refresh_token_expired',

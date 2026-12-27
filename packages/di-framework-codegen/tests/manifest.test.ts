@@ -131,6 +131,15 @@ describe('findManifestFiles, loadManifests, and loadLedger', () => {
 
     const loadedCfg = await loadConfig(undefined, testDir);
     expect(loadedCfg.manifests).toEqual(['./custom/**/*.codegen.ts']);
+
+    const absCfg = await loadConfig(
+      {
+        manifests: './m.codegen.ts',
+        companionsDir: '/abs/handlers',
+      },
+      testDir,
+    );
+    expect(absCfg.companionsDir).toBe('/abs/handlers');
   });
 
   it('loadLedger handles corrupt JSON files and saveLedger creates parent dir', () => {

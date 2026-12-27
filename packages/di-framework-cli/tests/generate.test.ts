@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateCommand } from '../cmd/generate';
@@ -41,8 +41,7 @@ describe('CLI generate command', () => {
   });
 
   function setupWorkspace() {
-    testDir = join(tmpdir(), `cli-gen-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = mkdtempSync(join(tmpdir(), 'cli-gen-test-'));
 
     // Write schema file
     const schemaDir = join(testDir, 'src', 'contracts');
@@ -187,5 +186,40 @@ export const Order = { parse: (i: any) => i, jsonSchema: {} };
       log.mockRestore();
       err.mockRestore();
     }
+  });
+
+  it('reports updated and deleted files on regeneration', async () => {
+    const cwd = setupWorkspace();
+    process.chdir(cwd);
+
+    const configPath = join(cwd, 'di-framework.codegen.ts');
+    const initial = captureIo();
+    expect(
+      await withExitCapture(() => generateCommand([`--config=${configPath}`], initial.io)),
+    ).toBe(0);
+
+    const contractsPath = join(cwd, 'src', 'generated', 'orders', 'v1', 'contracts.ts');
+    const contractsContent = readFileSync(contractsPath, 'utf-8');
+    // Modify an owned generated file so regeneration marks it as updated.
+    writeFileSync(contractsPath, `${contractsContent}\n// modified\n`, 'utf-8');
+
+    // Add an owned stale file to the ledger so regeneration deletes it.
+    const ownershipHeader = contractsContent.split('\n').slice(0, 3).join('\n');
+    const staleOwnedPath = join(cwd, 'src', 'generated', 'orders', 'v1', 'stale-owned.ts');
+    writeFileSync(staleOwnedPath, `${ownershipHeader}\nexport const stale = true;\n`, 'utf-8');
+
+    const ledgerPath = join(cwd, 'src', 'generated', '.codegen-ledger.json');
+    const ledger = JSON.parse(readFileSync(ledgerPath, 'utf-8'));
+    ledger.generatedFiles.push('src/generated/orders/v1/stale-owned.ts');
+    writeFileSync(ledgerPath, JSON.stringify(ledger), 'utf-8');
+
+    const regen = captureIo();
+    expect(
+      await withExitCapture(() => generateCommand([`--config=${configPath}`, '--clean'], regen.io)),
+    ).toBe(0);
+    const output = regen.stdout.join('');
+    expect(output).toContain('📝 updated');
+    expect(output).toContain('🗑️  deleted');
+    expect(existsSync(staleOwnedPath)).toBe(false);
   });
 });

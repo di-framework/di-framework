@@ -23,11 +23,25 @@ describe('HTTP Registry', () => {
     local.clear();
     expect(local.getTargets().size).toBe(0);
   });
+
+  it('initializes global registry singleton when absent on globalThis', async () => {
+    const key = Symbol.for('@di-framework/http-registry');
+    const previous = (globalThis as any)[key];
+    delete (globalThis as any)[key];
+    try {
+      const freshSpecifier = '../src/registry.ts?fresh-init=1';
+      const fresh = await import(freshSpecifier);
+      expect(fresh.default).toBeInstanceOf(fresh.Registry);
+      expect((globalThis as any)[key]).toBe(fresh.default);
+    } finally {
+      (globalThis as any)[key] = previous;
+    }
+  });
 });
 
 describe('HTTP decorators', () => {
   it('@Controller marks target as controller and registers it', () => {
-    const target = class TestController {};
+    const target = class RegistryTestController {};
     Controller()(target);
     expect((target as any).isController).toBe(true);
   });

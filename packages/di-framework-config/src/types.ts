@@ -32,7 +32,11 @@ export interface LoadConfigOptions<T extends Record<string, unknown> = Record<st
 }
 
 export interface ConfigContainer {
-  registerFactory?<T>(name: string, factory: () => T, options?: { singleton?: boolean }): unknown;
+  registerFactory?<T>(
+    name: string,
+    factory: () => T,
+    options?: { singleton?: boolean; replace?: boolean },
+  ): unknown;
   resolve?<T>(token: string | (abstract new (...args: never[]) => T)): T;
   has?(token: string | (abstract new (...args: never[]) => unknown)): boolean;
 }

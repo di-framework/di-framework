@@ -1,4 +1,5 @@
-import { Component, Container as ContainerDecorator } from '@di-framework/core/decorators';
+import { defineMetadata, useContainer } from '@di-framework/core/container';
+import { Component } from '@di-framework/core/decorators';
 import { loadConfigSync } from './load.ts';
 import { getWithProfiles, storeWithProfiles } from './profiles.ts';
 import { registerConfig } from './register.ts';
@@ -86,10 +87,11 @@ function applyConfiguration<T extends Record<string, unknown>, C extends Ctor>(
 
   Object.defineProperty(ConfigClass, 'name', { value: original.name });
 
-  ContainerDecorator({
-    singleton,
-    container: options.container as never,
-  })(ConfigClass);
+  const container = (options.container ?? useContainer()) as {
+    register: (ctor: Ctor, opts: { singleton: boolean; replace: boolean }) => unknown;
+  };
+  defineMetadata('di:injectable', true, ConfigClass);
+  container.register(ConfigClass, { singleton, replace: Boolean(profiles) });
 
   configurationPending.set(ConfigClass as Ctor, {
     original,

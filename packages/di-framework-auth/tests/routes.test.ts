@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test';
+import { beforeEach, describe, expect, it } from 'bun:test';
+import { Container, useContainer } from '@di-framework/core';
 import { TypedRouter } from '@di-framework/http';
 import { WEBAUTHN_COOKIE_NAME } from '../src/cookies.ts';
 import { AuthError } from '../src/errors.ts';
@@ -29,6 +30,7 @@ function cookieHeader(parts: string[]): string {
 
 function runtime(overrides: Parameters<typeof registerAuth>[0] = {}): AuthRuntime {
   return registerAuth({
+    container: new Container(),
     secret: SECRET,
     jwt: { issuer: 'https://issuer.example', audience: 'api', symmetric: true },
     webauthn: {
@@ -42,6 +44,10 @@ function runtime(overrides: Parameters<typeof registerAuth>[0] = {}): AuthRuntim
 }
 
 describe('createAuthRoutes', () => {
+  beforeEach(() => {
+    useContainer().clear();
+  });
+
   it('throws when no runtime is registered or passed', () => {
     const container = {
       registerSingletonFactory: () => undefined,

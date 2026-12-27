@@ -34,12 +34,12 @@ export interface ILifecycleService {
   /**
    * Called after the service is created
    */
-  onInit?(): void;
+  onInit?(): void | Promise<void>;
 
   /**
    * Called before the service is destroyed
    */
-  onDestroy?(): void;
+  onDestroy?(): void | Promise<void>;
 
   /**
    * Called to set environment variables

@@ -240,6 +240,28 @@ describe('generateOpenAPI', () => {
     expect(resolved.Comment).toBeDefined(); // Transitively resolved from array!
     expect(resolved.Unused).toBeUndefined();
   });
+
+  it('should preserve operation-level security metadata including empty opt-out arrays', () => {
+    const mockController = class SecurityController {
+      static publicEndpoint = Object.assign(() => {}, {
+        isEndpoint: true,
+        path: '/public',
+        method: 'GET',
+        metadata: { security: [] },
+      });
+      static privateEndpoint = Object.assign(() => {}, {
+        isEndpoint: true,
+        path: '/private',
+        method: 'GET',
+        metadata: { security: [{ bearerAuth: [] }] },
+      });
+    };
+
+    const registry = { getTargets: () => new Set([mockController]) };
+    const spec = generateOpenAPI({}, registry);
+    expect(spec.paths['/public']?.get?.security).toEqual([]);
+    expect(spec.paths['/private']?.get?.security).toEqual([{ bearerAuth: [] }]);
+  });
 });
 
 describe('programmatic OpenAPI operations', () => {

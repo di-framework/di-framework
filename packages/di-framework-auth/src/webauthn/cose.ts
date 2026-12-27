@@ -216,10 +216,8 @@ export async function verifyCoseSignature(
     }
     case COSE_ALG.RS256:
       return subtle.verify('RSASSA-PKCS1-v1_5', cryptoKey, buf(signature), buf(signedData));
-    case COSE_ALG.EdDSA:
-      return subtle.verify('Ed25519', cryptoKey, buf(signature), buf(signedData));
     default:
-      return fail(`Unsupported COSE algorithm ${key.alg}`);
+      return subtle.verify('Ed25519', cryptoKey, buf(signature), buf(signedData));
   }
 }
 

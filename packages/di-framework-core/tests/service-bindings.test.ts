@@ -414,6 +414,8 @@ it('infers the caller and caches property clients resolved through the container
 it('falls back when the property binding token resolves to an empty value', () => {
   class EmptyCaller {}
   ServiceBinding('empty')(EmptyCaller.prototype, 'store');
-  useContainer().registerValue(serviceBindingToken('empty', 'EmptyCaller'), undefined);
+  useContainer().registerValue(serviceBindingToken('empty', 'EmptyCaller'), undefined, {
+    replace: true,
+  });
   expect((new EmptyCaller() as any).store.$bindingMeta.bindingName).toBe('empty');
 });

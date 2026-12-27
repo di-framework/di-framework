@@ -788,6 +788,34 @@ describe('natsTransport + createEventBridge pipeline', () => {
 
     await bridge.stop();
   });
+
+  it('dynamically imports nats when options.nats is omitted', async () => {
+    const { mock: bunMock } = await import('bun:test');
+    const published: string[] = [];
+    const nc: NatsConnectionLike = {
+      publish(subject) {
+        published.push(subject);
+      },
+      subscribe() {
+        return { unsubscribe() {} };
+      },
+      async drain() {},
+      async close() {},
+      isClosed() {
+        return false;
+      },
+    };
+    bunMock.module('nats', () => ({
+      async connect() {
+        return nc;
+      },
+    }));
+    const transport = natsTransport({});
+    await transport.start?.();
+    await transport.publish({ id: 'dyn-1', topic: 'dyn.subject', payload: { ok: true } });
+    expect(published).toEqual(['dyn.subject']);
+    await transport.stop?.();
+  });
 });
 
 // Keep NatsLike import used for typing consistency across the suite.

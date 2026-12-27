@@ -1,19 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { Kind } from 'graphql';
 import { Field, Portal, registerEnum } from '../src/decorators.ts';
-import { SemanticRegistry, setRegistry } from '../src/registry.ts';
 import { printSDL } from '../src/sdl.ts';
 import { buildTypeGraph } from '../src/type-graph.ts';
-
-function withFreshRegistry<T>(fn: (registry: SemanticRegistry) => T): T {
-  const fresh = new SemanticRegistry();
-  const prev = setRegistry(fresh);
-  try {
-    return fn(fresh);
-  } finally {
-    setRegistry(prev);
-  }
-}
+import { withRegistry as withFreshRegistry } from './helpers.ts';
 
 describe('SDL printer - enum coverage', () => {
   it('emits enums with descriptions when referenced by a field', () => {
