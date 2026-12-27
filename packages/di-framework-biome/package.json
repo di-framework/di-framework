@@ -15,7 +15,10 @@
     "recommended.json",
     "presets",
     "rules",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "keywords": [
     "biome",

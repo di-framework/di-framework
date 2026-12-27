@@ -63,7 +63,10 @@
   "type": "module",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build ./index.ts ./node.ts ./bun.ts ./graphql.ts ./workers.ts --outdir ./dist --target node --external @di-framework/core --external ws && tsc --emitDeclarationOnly --declaration --outDir dist",
