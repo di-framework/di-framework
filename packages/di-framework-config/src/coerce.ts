@@ -14,8 +14,16 @@ export function transformKeySegment(segment: string, keyCase: ConfigKeyCase): st
   return toCamelCase(segment);
 }
 
+const NUMERIC_LITERAL = /^-?\d+(\.\d+)?$/;
+const LEADING_ZERO = /^-?0\d/;
+
 /**
  * Coerce common env string forms: booleans, integers, floats. Empty string stays `''`.
+ *
+ * A numeric-looking string is only converted when the conversion does not change
+ * what it says. It stays a string when it has a leading zero (`"0022"`, `"02134"`;
+ * typically a mode, postal code or identifier) or when its magnitude is beyond
+ * `Number.MAX_SAFE_INTEGER` (`"9007199254740993"`), where `Number` would round it.
  */
 export function coerceEnvValue(raw: string): unknown {
   if (raw === 'true') return true;
@@ -23,8 +31,10 @@ export function coerceEnvValue(raw: string): unknown {
   if (raw === 'null') return null;
   if (raw === 'undefined') return undefined;
 
-  if (raw !== '' && !Number.isNaN(Number(raw)) && /^-?\d+(\.\d+)?$/.test(raw)) {
-    return Number(raw);
+  if (NUMERIC_LITERAL.test(raw) && !LEADING_ZERO.test(raw)) {
+    const value = Number(raw);
+    if (Math.abs(value) <= Number.MAX_SAFE_INTEGER) return value;
+    return raw;
   }
 
   // JSON object/array literals
