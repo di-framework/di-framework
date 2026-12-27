@@ -77,6 +77,57 @@ describe('coerce', () => {
     expect(coerceEnvValue('[not-json]')).toBe('[not-json]');
   });
 
+  it('keeps digit strings with leading zeros as strings', () => {
+    expect(coerceEnvValue('007')).toBe('007');
+    expect(coerceEnvValue('0123')).toBe('0123');
+    expect(coerceEnvValue('0022')).toBe('0022');
+    expect(coerceEnvValue('02134')).toBe('02134');
+    expect(coerceEnvValue('-007')).toBe('-007');
+    expect(coerceEnvValue('00')).toBe('00');
+    expect(coerceEnvValue('007.5')).toBe('007.5');
+  });
+
+  it('keeps integers beyond the safe range as strings', () => {
+    expect(coerceEnvValue('1234567890123456789')).toBe('1234567890123456789');
+    expect(coerceEnvValue('9007199254740993')).toBe('9007199254740993');
+    expect(coerceEnvValue('9007199254740992')).toBe('9007199254740992');
+    expect(coerceEnvValue('-9007199254740993')).toBe('-9007199254740993');
+    expect(coerceEnvValue('9007199254740993.0')).toBe('9007199254740993.0');
+    expect(coerceEnvValue(`1${'0'.repeat(400)}`)).toBe(`1${'0'.repeat(400)}`);
+  });
+
+  it('still coerces numbers that survive the conversion', () => {
+    expect(coerceEnvValue('0')).toBe(0);
+    expect(coerceEnvValue('-0')).toBe(-0);
+    expect(coerceEnvValue('-12')).toBe(-12);
+    expect(coerceEnvValue('0.5')).toBe(0.5);
+    expect(coerceEnvValue('-0.25')).toBe(-0.25);
+    expect(coerceEnvValue('10')).toBe(10);
+    expect(coerceEnvValue('100.050')).toBe(100.05);
+    expect(coerceEnvValue('9007199254740991')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(coerceEnvValue('-9007199254740991')).toBe(Number.MIN_SAFE_INTEGER);
+  });
+
+  it('envSource does not alter leading-zero or unsafe-integer values (#557)', () => {
+    const config = envSource({
+      prefix: 'APP_',
+      env: {
+        APP_UMASK: '0022',
+        APP_ZIP: '02134',
+        APP_GUILD_ID: '1234567890123456789',
+        APP_NEXT_ID: '9007199254740993',
+        APP_PORT: '3000',
+      },
+    }).load();
+    expect(config).toEqual({
+      umask: '0022',
+      zip: '02134',
+      guildId: '1234567890123456789',
+      nextId: '9007199254740993',
+      port: 3000,
+    });
+  });
+
   it('toCamelCase', () => {
     expect(toCamelCase('DATABASE_HOST')).toBe('databaseHost');
     expect(toCamelCase('port')).toBe('port');
