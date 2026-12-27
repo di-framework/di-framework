@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { compareCodeUnits } from './order.ts';
 import type { SchemaCodegenManifest } from './types.ts';
 

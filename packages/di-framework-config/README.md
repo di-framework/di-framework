@@ -110,7 +110,7 @@ const config = loadConfigSync({
 | `prefix` | `''` | Only keys with this prefix; prefix is stripped |
 | `separator` | `'__'` | Nesting delimiter after strip |
 | `keyCase` | `'camel'` | Segment transform (`DATABASE_HOST` → `databaseHost`) |
-| `coerce` | `true` | Parse booleans, numbers, JSON literals |
+| `coerce` | `true` | Parse booleans, numbers, JSON literals. Digit strings with a leading zero (`0022`) or beyond `Number.MAX_SAFE_INTEGER` stay strings |
 
 `APP_DB__HOST=localhost` → `{ db: { host: 'localhost' } }`.
 
