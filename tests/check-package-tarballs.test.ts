@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'bun:test';
-import { parseNpmPackJson } from '../scripts/check-package-tarballs';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  findLicenseIssues,
+  LICENSE_FILES,
+  parseNpmPackJson,
+} from '../scripts/check-package-tarballs';
+import { getWorkspacePackages } from '../scripts/coverage-mapping';
 
 describe('parseNpmPackJson', () => {
   const sample = {
@@ -55,5 +63,69 @@ describe('parseNpmPackJson', () => {
       entryCount: 0,
       files: [],
     });
+  });
+});
+
+describe('findLicenseIssues', () => {
+  let root = '';
+
+  afterEach(() => {
+    if (root) rmSync(root, { recursive: true, force: true });
+    root = '';
+  });
+
+  function workspace(): { root: string; pkgDir: string } {
+    root = mkdtempSync(join(tmpdir(), 'di-license-check-'));
+    const pkgDir = join(root, 'packages', 'pkg');
+    mkdirSync(pkgDir, { recursive: true });
+    for (const name of LICENSE_FILES) {
+      writeFileSync(join(root, name), `${name} text\n`);
+      writeFileSync(join(pkgDir, name), `${name} text\n`);
+    }
+    return { root, pkgDir };
+  }
+
+  it('passes when every licence text is packed and matches the root copy', () => {
+    const ws = workspace();
+    expect(findLicenseIssues(ws.pkgDir, ws.root, ['package.json', ...LICENSE_FILES])).toEqual([]);
+  });
+
+  it('reports licence texts missing from the tarball', () => {
+    const ws = workspace();
+    expect(findLicenseIssues(ws.pkgDir, ws.root, ['package.json', 'LICENSE'])).toEqual([
+      'License file "LICENSE-MIT" is missing from packed tarball',
+      'License file "LICENSE-APACHE" is missing from packed tarball',
+    ]);
+  });
+
+  it('reports a package copy that is absent or has drifted from the root', () => {
+    const ws = workspace();
+    rmSync(join(ws.pkgDir, 'LICENSE-MIT'));
+    writeFileSync(join(ws.pkgDir, 'LICENSE-APACHE'), 'edited\n');
+    expect(findLicenseIssues(ws.pkgDir, ws.root, LICENSE_FILES)).toEqual([
+      'License file "LICENSE-MIT" is missing from the package directory',
+      'License file "LICENSE-APACHE" differs from the workspace root copy',
+    ]);
+  });
+
+  it('every published package commits copies identical to the root and lists them in files', async () => {
+    const repoRoot = join(import.meta.dir, '..');
+    const packages = getWorkspacePackages(join(repoRoot, 'packages'));
+    expect(packages.length).toBeGreaterThan(0);
+    for (const pkg of packages) {
+      const pkgDir = join(repoRoot, pkg.relPath);
+      const manifest = (await Bun.file(join(pkgDir, 'package.json')).json()) as {
+        files?: string[];
+      };
+      const files = manifest.files ?? [];
+      const listed = files.includes('LICENSE*') || LICENSE_FILES.every((n) => files.includes(n));
+      expect({ pkg: pkg.name, listed }).toEqual({ pkg: pkg.name, listed: true });
+      expect({ pkg: pkg.name, issues: findLicenseIssues(pkgDir, repoRoot, LICENSE_FILES) }).toEqual(
+        {
+          pkg: pkg.name,
+          issues: [],
+        },
+      );
+    }
   });
 });

@@ -79,7 +79,10 @@
   "type": "module",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build ./index.ts ./webauthn.ts ./oauth.ts ./http.ts ./graphql.ts ./repo.ts ./server.ts --outdir ./dist --target node --external @di-framework/core --external @di-framework/http --external @di-framework/graphql --external @di-framework/repo --external graphql --external itty-router && tsc --emitDeclarationOnly --declaration --outDir dist",

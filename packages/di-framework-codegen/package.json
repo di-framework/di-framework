@@ -28,7 +28,10 @@
   "homepage": "https://github.com/di-framework/di-framework#readme",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build ./index.ts --outdir ./dist --target node && tsc --emitDeclarationOnly --declaration --outDir dist",
