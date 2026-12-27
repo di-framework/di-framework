@@ -25,7 +25,10 @@
     "cmd",
     "extensions",
     "scripts",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "bun -e \"console.log('@di-framework/cli: source bin, no compile step')\""

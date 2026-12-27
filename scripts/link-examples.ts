@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 const SINGLETON_PEER_DEPENDENCIES = new Set(['graphql']);
@@ -135,7 +135,9 @@ export async function linkFrameworkToExamples(
 
       const peerDir = resolvePackageDirectory(directory, peerName);
       if (peerDir) {
-        console.log(`Registering bun link for singleton peer dependency ${peerName} in ${peerDir}...`);
+        console.log(
+          `Registering bun link for singleton peer dependency ${peerName} in ${peerDir}...`,
+        );
         const peerChild = Bun.spawn(['bun', 'link'], {
           cwd: peerDir,
           stdout: 'inherit',

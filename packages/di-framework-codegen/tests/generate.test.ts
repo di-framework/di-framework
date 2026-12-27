@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generate } from '../index.ts';
@@ -16,8 +16,7 @@ describe('generate() API', () => {
   });
 
   function setupTestWorkspace() {
-    testDir = join(tmpdir(), `codegen-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = mkdtempSync(join(tmpdir(), 'codegen-test-'));
 
     // Write schema file
     const schemaDir = join(testDir, 'src', 'contracts');

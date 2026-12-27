@@ -48,7 +48,10 @@
   "type": "module",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build ./index.ts ./memory.ts ./http.ts ./socket.ts ./grpc.ts --outdir ./dist --target node --external @di-framework/core --external @di-framework/socket --external @connectrpc/connect --external @connectrpc/connect-node --external @bufbuild/protobuf && tsc --emitDeclarationOnly --declaration --outDir dist",

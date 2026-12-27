@@ -55,7 +55,10 @@
   "type": "module",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build ./index.ts ./memory.ts ./kafka.ts ./nats.ts --outdir ./dist --target node --external @di-framework/core --external kafkajs --external nats && tsc --emitDeclarationOnly --declaration --outDir dist",

@@ -33,7 +33,10 @@
   "type": "module",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build ./index.ts ./portable.ts --outdir ./dist --target node --external @di-framework/core --external itty-router && tsc --emitDeclarationOnly --declaration --outDir dist",
