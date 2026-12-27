@@ -7,9 +7,15 @@ on:
       - main # The 'main' branch
       - 'releases/*' # The release branches
 
+# Default for every job: read-only. Jobs opt in to the write scopes they use.
+permissions:
+  contents: read
+
 jobs:
   qodana:
     runs-on: ubuntu-latest
+    # `push-fixes: pull-request` pushes a fix branch and opens a PR; the scan
+    # result is reported as a check run.
     permissions:
       contents: write
       pull-requests: write
