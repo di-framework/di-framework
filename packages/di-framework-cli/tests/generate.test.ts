@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateCommand } from '../cmd/generate';
@@ -41,8 +41,7 @@ describe('CLI generate command', () => {
   });
 
   function setupWorkspace() {
-    testDir = join(tmpdir(), `cli-gen-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = mkdtempSync(join(tmpdir(), 'cli-gen-test-'));
 
     // Write schema file
     const schemaDir = join(testDir, 'src', 'contracts');
@@ -195,9 +194,9 @@ export const Order = { parse: (i: any) => i, jsonSchema: {} };
 
     const configPath = join(cwd, 'di-framework.codegen.ts');
     const initial = captureIo();
-    expect(await withExitCapture(() => generateCommand([`--config=${configPath}`], initial.io))).toBe(
-      0,
-    );
+    expect(
+      await withExitCapture(() => generateCommand([`--config=${configPath}`], initial.io)),
+    ).toBe(0);
 
     const contractsPath = join(cwd, 'src', 'generated', 'orders', 'v1', 'contracts.ts');
     const contractsContent = readFileSync(contractsPath, 'utf-8');
@@ -216,9 +215,7 @@ export const Order = { parse: (i: any) => i, jsonSchema: {} };
 
     const regen = captureIo();
     expect(
-      await withExitCapture(() =>
-        generateCommand([`--config=${configPath}`, '--clean'], regen.io),
-      ),
+      await withExitCapture(() => generateCommand([`--config=${configPath}`, '--clean'], regen.io)),
     ).toBe(0);
     const output = regen.stdout.join('');
     expect(output).toContain('📝 updated');

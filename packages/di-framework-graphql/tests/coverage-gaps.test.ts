@@ -13,11 +13,9 @@ import {
   InterfaceType,
   Lookup,
   Portal,
-  registerUnion,
   SemanticType,
   Subscription,
 } from '../src/decorators.ts';
-import { SemanticSchemaError } from '../src/errors.ts';
 import { BatchLoader } from '../src/loader.ts';
 import { defineFieldDeclaration } from '../src/metadata.ts';
 import { containerEventIterator, ResolverFactory } from '../src/resolvers.ts';

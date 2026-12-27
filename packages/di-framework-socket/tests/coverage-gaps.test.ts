@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import dgram from 'node:dgram';
-import { Container, useContainer } from '@di-framework/core';
+import { useContainer } from '@di-framework/core';
 import { WebSocket as WsWebSocket } from 'ws';
 import { createUdpSocket } from '../src/adapters/node-udp.ts';
 import { createWebSocketServer } from '../src/adapters/node-websocket.ts';
@@ -19,7 +19,6 @@ import { stopSocketGateways } from '../src/decorators.ts';
 import { AeadChannel } from '../src/security/aead.ts';
 import { base64UrlEncode } from '../src/security/bytes.ts';
 import { SecureHandshakeConsumer, SecureHandshakeProvider } from '../src/security/handshake.ts';
-import { PROTOCOL_VERSION, SUITE_V1 } from '../src/security/protocol.ts';
 import { SecureSession } from '../src/security/session.ts';
 
 describe('framing coverage gaps', () => {
